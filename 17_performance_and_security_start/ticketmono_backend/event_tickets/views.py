@@ -96,7 +96,9 @@ class OrderViewSet(viewsets.ModelViewSet):
         return OrderSerializer
 
     def get_queryset(self):
-        return Order.objects.filter(customer=self.request.user)
+        return Order.objects.filter(customer=self.request.user).prefetch_related(
+            "tickets__tier__event"
+        )
 
     def create(self, request, *args, **kwargs):
         serializer = CreateNewOrderSerializer(data=request.data)

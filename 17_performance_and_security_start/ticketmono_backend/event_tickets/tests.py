@@ -36,6 +36,21 @@ class EventTicketsTestCase(APITestCase):
             event=self.event,
         )
 
+    def test_order_detail_query_count_does_not_grow_with_tickets(self):
+        vip = TicketTier.objects.create(name="VIP", price="80.00", event=self.event)
+        tickets = [Ticket.objects.create(tier=self.tier) for _ in range(3)]
+        tickets += [Ticket.objects.create(tier=vip) for _ in range(3)]
+        order = Order.objects.create(customer=self.user)
+        order.tickets.set(tickets)
+
+        self.client.force_authenticate(user=self.user)
+        # 1 for the order, then 1 for each of tickets, tiers, events
+        with self.assertNumQueries(4):
+            response = self.client.get(f'/api/v1/orders/{order.id}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['tickets']), 6)
+
     def test_order_total_price(self):
         ticket_1 = Ticket.objects.create(tier=self.tier)
         ticket_2 = Ticket.objects.create(tier=self.tier)
