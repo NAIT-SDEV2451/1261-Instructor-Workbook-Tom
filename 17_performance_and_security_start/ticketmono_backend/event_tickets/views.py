@@ -5,6 +5,8 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
+from django.core.cache import cache
 
 from .models import Event, Order, Ticket, TicketTier, Venue
 from .permissions import IsEventOrganizer, IsOrganizer
@@ -19,6 +21,9 @@ from .serializers import (
 )
 
 
+EVENTS_LIST_CACHE_KEY = "events:list"
+EVENTS_LIST_CACHE_SECONDS = 60 * 5
+
 class EventViewSet(viewsets.ModelViewSet):
     queryset = Event.objects.select_related("venue", "organizer").prefetch_related(
         "ticket_tiers"
@@ -30,6 +35,16 @@ class EventViewSet(viewsets.ModelViewSet):
         if self.action in ("update", "partial_update", "destroy"):
             return [IsAuthenticated(), IsEventOrganizer()]
         return [IsAuthenticated()]
+
+    # Add a list endpoint
+    def list(self, request, *args, **kwargs):
+        data = cache.get(EVENTS_LIST_CACHE_KEY)
+        if data is None:
+            events = self.get_queryset()
+            data = EventListReadOnlySerializer(events, many=True).data
+            cache.set(EVENTS_LIST_CACHE_KEY, data, EVENTS_LIST_CACHE_SECONDS)
+        
+        return Response(data)
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -56,9 +71,20 @@ class EventViewSet(viewsets.ModelViewSet):
                     event=event, name=tier["name"], price=tier["price"]
                 )
 
+        # invalidate the cache for future requests
+        cache.delete(EVENTS_LIST_CACHE_KEY)
+
         return Response(
             EventListReadOnlySerializer(event).data, status=status.HTTP_201_CREATED
         )
+
+    def perform_update(self, serializer):
+       super().perform_update(serializer)
+       cache.delete(EVENTS_LIST_CACHE_KEY)
+
+    def perform_destroy(self, instance):
+        super().perform_destroy(instance)
+        cache.delete(EVENTS_LIST_CACHE_KEY)
 
     @action(detail=False, methods=["get"])
     def mine(self, request):
@@ -104,13 +130,20 @@ class OrderViewSet(viewsets.ModelViewSet):
         serializer = CreateNewOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        tickets = []
-        for item in serializer.validated_data["items"]:
-            tier = TicketTier.objects.get(id=item["ticket_tier_id"])
-            for _ in range(item["quantity"]):
-                tickets.append(Ticket.objects.create(tier=tier))
+        # If anything fails everything should fails
+        with transaction.atomic():
+            tickets = []
+            for item in serializer.validated_data["items"]:
+                try:
+                    tier = TicketTier.objects.get(id=item["ticket_tier_id"])
+                except TicketTier.DoesNotExist:
+                    raise ValidationError(
+                        {"items": [f"Ticket tier {item['ticket_tier_id']} was not found for this event"]}
+                    )
+                for _ in range(item["quantity"]):
+                    tickets.append(Ticket.objects.create(tier=tier))
 
-        order = Order.objects.create(customer=request.user)
-        order.tickets.set(tickets)
+            order = Order.objects.create(customer=request.user)
+            order.tickets.set(tickets)
 
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)

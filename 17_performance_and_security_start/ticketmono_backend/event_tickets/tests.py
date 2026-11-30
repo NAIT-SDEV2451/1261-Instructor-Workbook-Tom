@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
+from django.core.cache import cache
 
 from .models import Event, Order, Ticket, TicketTier, Venue
 
@@ -9,6 +10,8 @@ User = get_user_model()
 
 class EventTicketsTestCase(APITestCase):
     def setUp(self):
+        cache.clear()
+
         self.user = User.objects.create_user(
             username='testuser',
             password='testpass123',
@@ -90,6 +93,21 @@ class EventTicketsTestCase(APITestCase):
         self.assertEqual(order.customer, self.user)
         self.assertEqual(order.tickets.count(), 2)
 
+    def test_order_with_unknown_tier_saves_nothing(self):
+        self.client.force_authenticate(user=self.user)
+        payload = {
+            'items': [
+                {'event_id': self.event.id, 'ticket_tier_id': self.tier.id, 'quantity': 2},
+                {'event_id': self.event.id, 'ticket_tier_id': 9999, 'quantity': 1},
+            ]
+        }
+        response = self.client.post('/api/v1/orders/', payload, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Ticket.objects.count(), 0)
+        self.assertEqual(Order.objects.count(), 0)
+
+
     def test_user_cannot_see_other_users_orders(self):
         other_user = User.objects.create_user(
             username='other',
@@ -139,6 +157,7 @@ class EventTicketsTestCase(APITestCase):
 
 class OrganizerEventsTestCase(APITestCase):
     def setUp(self):
+        cache.clear()
         self.user = User.objects.create_user(
             username='testuser',
             password='testpass123',
@@ -195,6 +214,25 @@ class OrganizerEventsTestCase(APITestCase):
                 {'name': 'Balcony', 'price': '60.00'},
             ],
         }
+
+    def test_events_list_is_served_from_cache(self):
+        self.client.force_authenticate(user=self.user)
+        first = self.client.get('/api/v1/events/')
+
+        with self.assertNumQueries(0):
+            second = self.client.get('/api/v1/events/')
+
+        self.assertEqual(second.data, first.data)
+
+    def test_creating_an_event_clears_the_events_cache(self):
+        self.client.force_authenticate(user=self.organizer)
+        self.client.get('/api/v1/events/')
+        self.client.post('/api/v1/events/', self.payload, format='json')
+
+        response = self.client.get('/api/v1/events/')
+
+        names = [event['name'] for event in response.data]
+        self.assertIn('New Event', names)
 
     def test_my_events_is_forbidden_for_regular_users(self):
         self.client.force_authenticate(user=self.user)
