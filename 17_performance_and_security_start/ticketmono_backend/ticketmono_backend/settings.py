@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
     "corsheaders",
+    "django_tasks_db",
     "core",
     "event_tickets",
 ]
@@ -155,3 +156,18 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache"
     }
 }
+
+# Background task settings
+
+# The table that django tasks are stored in
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks_db.DatabaseBackend"
+    }
+}
+
+# Email 
+# We're going to use the console backend instead of sending real emails
+
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = "TicketMono <tickets@tickemono.example>"
