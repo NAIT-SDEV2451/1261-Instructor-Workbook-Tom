@@ -19,6 +19,7 @@ from .serializers import (
     OrderSerializer,
     VenueSerializer,
 )
+from .tasks import send_order_confirmation
 
 
 EVENTS_LIST_CACHE_KEY = "events:list"
@@ -145,5 +146,7 @@ class OrderViewSet(viewsets.ModelViewSet):
 
             order = Order.objects.create(customer=request.user)
             order.tickets.set(tickets)
+
+            transaction.on_commit(lambda: send_order_confirmation.enqueue(order.id))
 
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)

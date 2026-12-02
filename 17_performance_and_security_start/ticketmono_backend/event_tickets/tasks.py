@@ -19,7 +19,7 @@ def send_order_confirmation(order_id):
               for ticket in order.tickets.all()]
 
     message = (
-        f"Hi {order.customer.name},\n\n"
+        f"Hi {order.customer.first_name},\n\n"
         f"Thanks for your order! Here are your tickets:\n\n"
         + "\n".join(lines)
         + f"\n\nTotal: ${order.total_price}\n"

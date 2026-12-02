@@ -908,7 +908,7 @@ In this example we learned about:
 - Queuing tasks with **`transaction.on_commit`** so they only run once the data they depend on is saved.
 - Keeping **secrets and configuration in environment variables** with `.env` and `python-dotenv`, committing a `.env.example` instead of the real values, and failing loudly when a required secret is missing.
 - Backend security: running Django's **password validators** in the API, **throttling** login and register, turning on **HTTPS-only settings** in production, and checking with `manage.py check --deploy`.
-- Frontend security: React's built-in XSS protection, the risk of `dangerouslySetInnerHTML`, the `localStorage` vs httpOnly cookie trade-off, and that hiding UI is never a replacement for backend permissions.
+- Frontend security: React's built-in XSS protection, the risk of `dangerouslySetInnerHTML`, the `localStorage` vs httpOnly cookie trade-off, and that hiding UI is never a replacement for backend permissions.    
 
 Some things to use with caution:
 - Prefetched data is only used by `.all()`. Calling `.filter()` or `.count()` on a prefetched relationship runs a new query.
