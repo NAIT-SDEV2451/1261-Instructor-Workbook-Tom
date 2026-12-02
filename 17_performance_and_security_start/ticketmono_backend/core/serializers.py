@@ -17,6 +17,9 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         }
 
     def validate_password(self, value):
+        # Run AUTH_PASSWORD_VALIDATORS from settings.py
+        # They run automatically in django's own forms, but for an API call (like when using REACT things)
+        # You need to call them yourself
         return make_password(value)
 
     def create(self, validated_data):

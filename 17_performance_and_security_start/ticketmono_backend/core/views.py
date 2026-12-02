@@ -5,9 +5,12 @@ from rest_framework.views import APIView
 
 from core.serializers import UserRegistrationSerializer
 
+from rest_framework_simplejwt.views import TokenObtainPairView
+
 
 class UserRegistrationView(APIView):
     permission_classes = (AllowAny,)
+    throttle_scope = "auth"
 
     def post(self, request):
         serializer = UserRegistrationSerializer(data=request.data)
@@ -19,6 +22,10 @@ class UserRegistrationView(APIView):
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+
+class LoginView(TokenObtainPairView):
+    permission_classes = (AllowAny,)
+    throttle_scope = "auth"
 
 class MeView(APIView):
     permission_classes = (IsAuthenticated,)
